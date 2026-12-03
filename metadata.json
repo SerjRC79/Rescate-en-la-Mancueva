@@ -1,0 +1,6 @@
+{
+  "name": "Rescate en la Mancueva",
+  "description": "Juego educativo HTML5 donde Schwoz descifra contraseñas en 13 monitores para rescatar a Capitán Man, Henry Danger, Charlotte y Jasper de los tanques de agua de Frankini.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
