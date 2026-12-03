@@ -53,19 +53,25 @@ export function createMonitors(centerNumber: number): MonitorState[] {
 }
 
 /**
- * Generates 3 sequential step challenges keeping the SAME step count and
- * the SAME direction across all 3 illuminated monitors starting from Monitor #7 (index 6).
- * Valid step sizes from index 6 within [0..12] are 1 (3 total steps) or 2 (6 total steps).
+ * Generates sequential step challenges keeping the SAME step count and
+ * the SAME direction starting from Monitor #7 (index 6).
+ * - Steps 1 or 2 illuminate 3 monitors.
+ * - Steps 3 illuminates 2 monitors (excursion 6, staying strictly within [0..12]).
  */
 export function generateStepChallenges(rng: Rng = Math.random): StepChallenge[] {
   const direction: StepDirection = rng() < 0.5 ? 1 : -1;
-  const steps: 1 | 2 = rng() < 0.5 ? 1 : 2;
+  const stepOptions: readonly (1 | 2 | 3)[] = [1, 2, 3];
+  const steps = stepOptions[Math.floor(rng() * stepOptions.length)];
+  const targetCount = steps === 3 ? 2 : ILLUMINATED_TARGETS_COUNT;
 
-  return [1, 2, 3].map((multiplier) => ({
-    direction,
-    steps,
-    targetIndex: CENTER_MONITOR_INDEX + direction * steps * multiplier,
-  }));
+  return Array.from({ length: targetCount }, (_, i) => {
+    const multiplier = i + 1;
+    return {
+      direction,
+      steps,
+      targetIndex: CENTER_MONITOR_INDEX + direction * steps * multiplier,
+    };
+  });
 }
 
 export function createRoundState(rng: Rng = Math.random): RoundState {

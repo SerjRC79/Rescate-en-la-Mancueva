@@ -48,19 +48,27 @@ test('all 13 monitors always stay within 0..99 and monitor #7 is the center anch
   }
 });
 
-test('step challenge generator creates 3 distinct targets with the same direction and step count within 0..12', () => {
+test('step challenge generator supports 1, 2, or 3 steps with 2 targets for 3-step rounds and 3 targets otherwise', () => {
   const rng = makeSeededRng(101);
-  for (let i = 0; i < 100; i++) {
+  const seenSteps = new Set<number>();
+  const seenDirs = new Set<number>();
+
+  for (let i = 0; i < 200; i++) {
     const challenges = generateStepChallenges(rng);
-    assert.equal(challenges.length, ILLUMINATED_TARGETS_COUNT);
     const firstDir = challenges[0].direction;
     const firstSteps = challenges[0].steps;
+    seenSteps.add(firstSteps);
+    seenDirs.add(firstDir);
+
+    const expectedCount = firstSteps === 3 ? 2 : ILLUMINATED_TARGETS_COUNT;
+    assert.equal(challenges.length, expectedCount);
+
     const targets = new Set<number>();
     let pos = CENTER_MONITOR_INDEX;
     for (const c of challenges) {
       assert.equal(c.direction, firstDir);
       assert.equal(c.steps, firstSteps);
-      assert.ok(c.steps === 1 || c.steps === 2);
+      assert.ok(c.steps === 1 || c.steps === 2 || c.steps === 3);
       assert.ok(c.direction === 1 || c.direction === -1);
       pos += c.direction * c.steps;
       assert.equal(pos, c.targetIndex);
@@ -70,14 +78,18 @@ test('step challenge generator creates 3 distinct targets with the same directio
       targets.add(pos);
     }
   }
+
+  assert.deepEqual([...seenSteps].sort(), [1, 2, 3]);
+  assert.deepEqual([...seenDirs].sort(), [-1, 1]);
 });
 
-test('walking steps move Schwoz, format signed overlays, and illuminate 3 monitors', () => {
+test('walking steps move Schwoz, format signed overlays, and illuminate all target monitors', () => {
   const rng = makeSeededRng(777);
   let round = createRoundState(rng);
+  const totalChallenges = round.challenges.length;
 
   let illuminatedCount = 0;
-  for (let cIdx = 0; cIdx < 3; cIdx++) {
+  for (let cIdx = 0; cIdx < totalChallenges; cIdx++) {
     const challenge = round.challenges[cIdx];
     // Opposite direction must be rejected
     const wrongDir = (challenge.direction * -1) as 1 | -1;
@@ -100,16 +112,16 @@ test('walking steps move Schwoz, format signed overlays, and illuminate 3 monito
       } else {
         assert.equal(result.completedChallenge, false);
       }
-      if (cIdx === 2 && step === challenge.steps) {
+      if (cIdx === totalChallenges - 1 && step === challenge.steps) {
         assert.equal(result.allThreeIlluminated, true);
       }
     }
   }
 
-  assert.equal(illuminatedCount, 3);
+  assert.equal(illuminatedCount, totalChallenges);
   assert.equal(
     round.monitors.filter((m) => m.status === 'illuminated').length,
-    3
+    totalChallenges
   );
 });
 
@@ -184,34 +196,48 @@ test('wrong passwords raise water level and drown friend at 3 errors', () => {
   }
 });
 
-test('solving all 3 illuminated monitors rescues the friend', () => {
+test('solving all illuminated monitors rescues the friend (both 3-target and 2-target 3-step rounds)', () => {
   const rng = makeSeededRng(314);
-  let round = createRoundState(rng);
+  let tested3Step = false;
+  let testedOtherStep = false;
 
-  for (const ch of round.challenges) {
-    for (let s = 0; s < ch.steps; s++) {
-      const res = applyStepMove(round, ch.direction);
-      assert.ok(res);
-      round = res.round;
+  for (let attempt = 0; attempt < 40 && (!tested3Step || !testedOtherStep); attempt++) {
+    let round = createRoundState(rng);
+    const steps = round.challenges[0].steps;
+    const expectedCount = steps === 3 ? 2 : 3;
+    assert.equal(round.challenges.length, expectedCount);
+
+    for (const ch of round.challenges) {
+      for (let s = 0; s < ch.steps; s++) {
+        const res = applyStepMove(round, ch.direction);
+        assert.ok(res);
+        round = res.round;
+      }
     }
+
+    const illuminated = round.monitors.filter((m) => m.status === 'illuminated');
+    assert.equal(illuminated.length, expectedCount);
+
+    illuminated.forEach((mon, idx) => {
+      round = selectIlluminatedMonitor(round, mon.index);
+      for (const digit of String(mon.value)) {
+        round = appendKeypadDigit(round, digit);
+      }
+      const res = confirmKeypadEntry(round);
+      round = res.round;
+      if (idx < expectedCount - 1) {
+        assert.equal(res.outcome, 'correct');
+      } else {
+        assert.equal(res.outcome, 'friend_saved');
+      }
+    });
+
+    if (steps === 3) tested3Step = true;
+    else testedOtherStep = true;
   }
 
-  const illuminated = round.monitors.filter((m) => m.status === 'illuminated');
-  assert.equal(illuminated.length, 3);
-
-  illuminated.forEach((mon, idx) => {
-    round = selectIlluminatedMonitor(round, mon.index);
-    for (const digit of String(mon.value)) {
-      round = appendKeypadDigit(round, digit);
-    }
-    const res = confirmKeypadEntry(round);
-    round = res.round;
-    if (idx < 2) {
-      assert.equal(res.outcome, 'correct');
-    } else {
-      assert.equal(res.outcome, 'friend_saved');
-    }
-  });
+  assert.equal(tested3Step, true);
+  assert.equal(testedOtherStep, true);
 });
 
 test('mission shuffles all 4 unique friends and rotates all 3 cinematic endings', () => {
